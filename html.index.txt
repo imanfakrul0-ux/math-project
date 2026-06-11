@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Integration Calculator</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: sans-serif; max-width: 800px; margin: 2rem auto; padding: 1rem; }
+        .controls { display: flex; gap: 1rem; margin-bottom: 1rem; align-items: center; flex-wrap: wrap; }
+        input[type="text"] { width: 150px; padding: 5px; font-size: 16px; }
+        input[type="number"] { width: 80px; padding: 5px; font-size: 16px; }
+        #result { font-size: 1.5rem; font-weight: bold; margin-bottom: 1rem; }
+        canvas { border: 1px solid #ccc; border-radius: 8px; background: #fafafa; }
+        .error { color: red; }
+    </style>
+</head>
+<body>
+
+    <h2>Integration Calculator</h2>
+    
+    <div class="controls">
+        <label>f(x) = <input type="text" id="func" value="x^2"></label>
+        <label>Lower Bound (a) = <input type="number" id="lower" value="0"></label>
+        <label>Upper Bound (b) = <input type="number" id="upper" value="2"></label>
+    </div>
+    
+    <div id="result">Area: <span id="areaValue">...</span></div>
+    
+    <canvas id="myChart" width="800" height="400"></canvas>
+
+    <script>
+        const ctx = document.getElementById('myChart').getContext('2d');
+        let chart;
+
+        function updateGraph() {
+            const funcStr = document.getElementById('func').value;
+            const a = parseFloat(document.getElementById('lower').value);
+            const b = parseFloat(document.getElementById('upper').value);
+            const areaLabel = document.getElementById('areaValue');
+
+            if (isNaN(a) || isNaN(b) || a >= b) return;
+
+            try {
+                // Compile the mathematical expression
+                const node = math.parse(funcStr);
+                const code = node.compile();
+                
+                // Generate X values (slightly wider than bounds for context)
+                const margin = (b - a) * 0.2;
+                const xStart = a - margin;
+                const xEnd = b + margin;
+                const points = 100;
+                const step = (xEnd - xStart) / points;
+
+                let labels = [];
+                let lineData = [];
+                let areaData = [];
+                
+                let areaSum = 0;
+                const integrationStep = (b - a) / 1000; // high precision step for area
+
+                // Calculate Area using Trapezoidal Rule
+                for (let x = a; x < b; x += integrationStep) {
+                    let y1 = code.evaluate({x: x});
+                    let y2 = code.evaluate({x: x + integrationStep});
+                    areaSum += (y1 + y2) / 2 * integrationStep;
+                }
+
+                areaLabel.innerText = areaSum.toFixed(4);
+                areaLabel.className = "";
+
+                // Generate points for the graph
+                for (let x = xStart; x <= xEnd; x += step) {
+                    let y = code.evaluate({x: x});
+                    labels.push(x.toFixed(2));
+                    lineData.push(y);
+                    // Only fill area between bounds
+                    areaData.push(x >= a && x <= b ? y : null); 
+                }
+
+                // Render Chart
+                if (chart) chart.destroy();
+                chart = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: [
+                            {
+                                label: 'f(x) = ' + funcStr,
+                                data: lineData,
+                                borderColor: 'rgba(54, 162, 235, 1)',
+                                borderWidth: 2,
+                                pointRadius: 0,
+                                fill: false
+                            },
+                            {
+                                label: 'Area',
+                                data: areaData,
+                                backgroundColor: 'rgba(54, 162, 235, 0.4)',
+                                borderWidth: 0,
+                                pointRadius: 0,
+                                fill: 'origin'
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: false,
+                        animation: false,
+                        scales: { x: { title: { display: true, text: 'x' } }, y: { title: { display: true, text: 'f(x)' } } }
+                    }
+                });
+
+            } catch (err) {
+                areaLabel.innerText = "Invalid Expression";
+                areaLabel.className = "error";
+            }
+        }
+
+        // Attach event listeners to update automatically
+        document.getElementById('func').addEventListener('input', updateGraph);
+        document.getElementById('lower').addEventListener('input', updateGraph);
+        document.getElementById('upper').addEventListener('input', updateGraph);
+
+        // Initial render
+        updateGraph();
+    </script>
+</body>
+</html>
